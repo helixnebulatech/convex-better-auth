@@ -94,7 +94,8 @@ export const tables = {
     expiresAt: v.optional(v.union(v.null(), v.number())),
     alg: v.optional(v.union(v.null(), v.string())),
     crv: v.optional(v.union(v.null(), v.string())),
-  }),
+    customId: v.optional(v.string()),
+  }).index("customId", ["customId"]),
 };
 
 const schema = defineSchema(tables);

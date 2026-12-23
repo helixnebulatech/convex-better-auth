@@ -43,6 +43,15 @@ redeems it automatically.
 - One-time tokens are only handed to the apps listed below. Callback URLs on
   other origins are redirected to without a session, and the plugin logs a
   warning with the two origins.
+- If a `databaseHooks.verification.create.before` hook returns `false` for a row
+  the plugin needs, no one-time token is handed out: the callback redirects to
+  the app without `?ott=`, and the plugin logs an error. An OAuth token is never
+  handed out without its verifier binding. Starting OAuth fails with
+  `FAILED_TO_CREATE_VERIFICATION`, or redirects with `state_generation_error`
+  when the flow's verifier isn't stored. That's what Better Auth's plugins do
+  since 1.7.29: `oneTimeToken` skips the token in its after hook, `magicLink`
+  and the other endpoints fail with `FAILED_TO_CREATE_VERIFICATION`, and OAuth
+  sign-in fails with `state_generation_error` when it can't store its state.
 - The one-time tokens have their own endpoint and storage, separate from Better
   Auth's `oneTimeToken` plugin, so the two can be used together and neither can
   redeem the other's tokens.
@@ -277,6 +286,24 @@ expires the session cookie, the JWT of a user who was signed in before in the
 same browser is cleared too, whatever the plugin order. With the cross domain
 plugin, every cookie of the response, including these, reaches the client in
 `Set-Better-Auth-Cookie`, also those set by plugins listed after it.
+
+The Convex JWT is signed with the keys in the `jwks` table whose algorithm is
+the one Convex expects (EdDSA, or RS256 with a `customJwt` provider). The table
+can also hold keys of Better Auth's `jwt` plugin in other algorithms; those are
+never served to Convex, exported by `getLatestJwks` or deleted by `rotateKeys`.
+A key saved before the `alg` column gets its algorithm from the key itself, as
+in Better Auth's `jwt` plugin (1.7.31): `EdDSA` for Ed25519, `ES256` for P-256,
+`ES512` for P-521, and RS256 for RSA keys unless the configured algorithm is
+PS256.
+
+The first request that needs a signing key creates it, and concurrent ones sign
+with the key that was stored first. Better Auth's `jwt` plugin lets each create
+its own, which is fine there because it reads the keys again to verify. Convex
+caches the JWKS for up to 10 minutes, so it would reject tokens signed with a
+key stored after it was read. The component does what Better Auth does for
+verification values (`createOrFindVerification`): it creates the row with a
+fixed id, and a request that finds the id taken reads the stored row. For the
+same reason, after `rotateKeys` Convex can reject new JWTs for up to 10 minutes.
 
 ## Users returned to the client
 

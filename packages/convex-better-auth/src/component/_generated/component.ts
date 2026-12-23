@@ -224,6 +224,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "expiresAt"
                     | "alg"
                     | "crv"
+                    | "customId"
                     | "_id";
                   mode?: "sensitive" | "insensitive";
                   operator?:
@@ -364,6 +365,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   alg?: null | string;
                   createdAt: number;
                   crv?: null | string;
+                  customId?: string;
                   expiresAt?: null | number;
                   privateKey: string;
                   publicKey: string;
@@ -585,6 +587,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "expiresAt"
                     | "alg"
                     | "crv"
+                    | "customId"
                     | "_id";
                   mode?: "sensitive" | "insensitive";
                   operator?:
@@ -848,6 +851,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "expiresAt"
                     | "alg"
                     | "crv"
+                    | "customId"
                     | "_id";
                   mode?: "sensitive" | "insensitive";
                   operator?:
@@ -1243,6 +1247,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   alg?: null | string;
                   createdAt?: number;
                   crv?: null | string;
+                  customId?: string;
                   expiresAt?: null | number;
                   privateKey?: string;
                   publicKey?: string;
@@ -1256,6 +1261,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "expiresAt"
                     | "alg"
                     | "crv"
+                    | "customId"
                     | "_id";
                   mode?: "sensitive" | "insensitive";
                   operator?:
@@ -1562,6 +1568,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   alg?: null | string;
                   createdAt?: number;
                   crv?: null | string;
+                  customId?: string;
                   expiresAt?: null | number;
                   privateKey?: string;
                   publicKey?: string;
@@ -1575,6 +1582,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "expiresAt"
                     | "alg"
                     | "crv"
+                    | "customId"
                     | "_id";
                   mode?: "sensitive" | "insensitive";
                   operator?:
@@ -1888,6 +1896,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                   alg?: null | string;
                   createdAt?: number;
                   crv?: null | string;
+                  customId?: string;
                   expiresAt?: null | number;
                   privateKey?: string;
                   publicKey?: string;
@@ -1901,6 +1910,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     | "expiresAt"
                     | "alg"
                     | "crv"
+                    | "customId"
                     | "_id";
                   mode?: "sensitive" | "insensitive";
                   operator?:
@@ -2165,6 +2175,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -2310,6 +2321,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey: string;
                     publicKey: string;
@@ -2536,6 +2548,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -2804,6 +2817,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -3219,6 +3233,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -3232,6 +3247,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -3258,11 +3274,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               | {
                   increment: Record<string, number>;
                   model: "rateLimit";
-                  set?: {
-                    count?: number;
-                    key?: string;
-                    lastRequest?: number;
-                  };
+                  set?: { count?: number; key?: string; lastRequest?: number };
                   where?: Array<{
                     connector?: "AND" | "OR";
                     field: "key" | "count" | "lastRequest" | "_id";
@@ -3552,6 +3564,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -3565,6 +3578,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -3892,6 +3906,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -3905,6 +3920,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -4173,6 +4189,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -4670,6 +4687,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey: string;
                     publicKey: string;
@@ -5030,6 +5048,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -5650,6 +5669,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -6438,6 +6458,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -6451,6 +6472,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -6477,11 +6499,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               | {
                   increment: Record<string, number>;
                   model: "rateLimit";
-                  set?: {
-                    count?: number;
-                    key?: string;
-                    lastRequest?: number;
-                  };
+                  set?: { count?: number; key?: string; lastRequest?: number };
                   where?: Array<{
                     connector?: "AND" | "OR";
                     field: "key" | "count" | "lastRequest" | "_id";
@@ -7228,6 +7246,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -7241,6 +7260,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -8015,6 +8035,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -8028,6 +8049,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -8741,6 +8763,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -9238,6 +9261,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey: string;
                     publicKey: string;
@@ -9598,6 +9622,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -10218,6 +10243,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -11006,6 +11032,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -11019,6 +11046,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -11045,11 +11073,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               | {
                   increment: Record<string, number>;
                   model: "rateLimit";
-                  set?: {
-                    count?: number;
-                    key?: string;
-                    lastRequest?: number;
-                  };
+                  set?: { count?: number; key?: string; lastRequest?: number };
                   where?: Array<{
                     connector?: "AND" | "OR";
                     field: "key" | "count" | "lastRequest" | "_id";
@@ -11796,6 +11820,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -11809,6 +11834,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -12583,6 +12609,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -12596,6 +12623,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -13309,6 +13337,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -13806,6 +13835,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey: string;
                     publicKey: string;
@@ -14166,6 +14196,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -14786,6 +14817,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -15574,6 +15606,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -15587,6 +15620,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -15613,11 +15647,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               | {
                   increment: Record<string, number>;
                   model: "rateLimit";
-                  set?: {
-                    count?: number;
-                    key?: string;
-                    lastRequest?: number;
-                  };
+                  set?: { count?: number; key?: string; lastRequest?: number };
                   where?: Array<{
                     connector?: "AND" | "OR";
                     field: "key" | "count" | "lastRequest" | "_id";
@@ -16364,6 +16394,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -16377,6 +16408,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -17151,6 +17183,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -17164,6 +17197,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -17877,6 +17911,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -18374,6 +18409,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey: string;
                     publicKey: string;
@@ -18734,6 +18770,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -19354,6 +19391,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -20142,6 +20180,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -20155,6 +20194,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -20181,11 +20221,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               | {
                   increment: Record<string, number>;
                   model: "rateLimit";
-                  set?: {
-                    count?: number;
-                    key?: string;
-                    lastRequest?: number;
-                  };
+                  set?: { count?: number; key?: string; lastRequest?: number };
                   where?: Array<{
                     connector?: "AND" | "OR";
                     field: "key" | "count" | "lastRequest" | "_id";
@@ -20932,6 +20968,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -20945,6 +20982,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -21719,6 +21757,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -21732,6 +21771,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -22445,6 +22485,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -22942,6 +22983,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey: string;
                     publicKey: string;
@@ -23302,6 +23344,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -23922,6 +23965,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -24710,6 +24754,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -24723,6 +24768,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -24749,11 +24795,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               | {
                   increment: Record<string, number>;
                   model: "rateLimit";
-                  set?: {
-                    count?: number;
-                    key?: string;
-                    lastRequest?: number;
-                  };
+                  set?: { count?: number; key?: string; lastRequest?: number };
                   where?: Array<{
                     connector?: "AND" | "OR";
                     field: "key" | "count" | "lastRequest" | "_id";
@@ -25500,6 +25542,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -25513,6 +25556,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:
@@ -26287,6 +26331,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                     alg?: null | string;
                     createdAt?: number;
                     crv?: null | string;
+                    customId?: string;
                     expiresAt?: null | number;
                     privateKey?: string;
                     publicKey?: string;
@@ -26300,6 +26345,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                       | "expiresAt"
                       | "alg"
                       | "crv"
+                      | "customId"
                       | "_id";
                     mode?: "sensitive" | "insensitive";
                     operator?:

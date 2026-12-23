@@ -45,9 +45,9 @@ imports keep working:
 
 ```sh
 # npm
-npm install @convex-dev/better-auth@npm:@helixnebulatech/convex-better-auth@^0.13.11 better-auth@~1.7.25
+npm install @convex-dev/better-auth@npm:@helixnebulatech/convex-better-auth@^0.13.12 better-auth@~1.7.31
 # pnpm
-pnpm add @convex-dev/better-auth@npm:@helixnebulatech/convex-better-auth@^0.13.11 better-auth@~1.7.25
+pnpm add @convex-dev/better-auth@npm:@helixnebulatech/convex-better-auth@^0.13.12 better-auth@~1.7.31
 ```
 
 Then follow the

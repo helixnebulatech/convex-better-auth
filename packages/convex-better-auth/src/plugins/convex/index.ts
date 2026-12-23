@@ -21,8 +21,49 @@ const getJwksAlg = (authProvider: AuthProvider) => {
   if (isCustomJwt && authProvider.algorithm !== "RS256") {
     throw new Error("Only RS256 is supported for custom JWT with Better Auth");
   }
-  return isCustomJwt ? authProvider.algorithm : "EdDSA";
+  return isCustomJwt ? "RS256" : "EdDSA";
 };
+
+// Better Auth's jwt plugin (getKeyAlg, 1.7.31) reads the algorithm of a key
+// saved before the alg column from the key itself: its curve, and RS256 for
+// RSA keys unless the configured algorithm is PS256. Rows come with the key in
+// publicKey, the JWKS endpoint returns the public JWK itself.
+const ALG_BY_CURVE: Record<string, string> = {
+  Ed25519: "EdDSA",
+  "P-256": "ES256",
+  "P-521": "ES512",
+};
+type KeyWithAlg = {
+  alg?: string | null;
+  publicKey?: string;
+  kty?: string;
+  crv?: string;
+};
+const getKeyAlg = (key: KeyWithAlg, configuredAlg: string) => {
+  if (key.alg) {
+    return key.alg;
+  }
+  const jwk = (
+    typeof key.publicKey === "string" ? JSON.parse(key.publicKey) : key
+  ) as { kty?: string; crv?: string };
+  if (jwk.kty === "RSA") {
+    return configuredAlg === "RS256" || configuredAlg === "PS256"
+      ? configuredAlg
+      : "RS256";
+  }
+  return (jwk.crv ? ALG_BY_CURVE[jwk.crv] : undefined) ?? configuredAlg;
+};
+
+// Id the first Convex key of an algorithm is created with, so that the
+// component rejects a second one. Any fixed id works, it's never published: the
+// component keeps it in customId and the kid is the row's own id. UUIDs, since
+// Better Auth replaces any other id with `generateId: "uuid"`.
+const CONVEX_KEY_ID: Record<ReturnType<typeof getJwksAlg>, string> = {
+  EdDSA: "68735cb4-73c7-57ff-938d-12b69e24c86a",
+  RS256: "9b505796-3378-529b-ba00-0552055c2c2c",
+};
+// Module state only lasts for one function run on Convex
+let didWarnCustomIdMissing = false;
 
 // JWKS rows from the Convex adapter, and so from a static JWKS, hold dates as
 // epoch millis, Better Auth's jwt plugin expects Date objects
@@ -242,6 +283,69 @@ export const convex = (opts: {
   const jwks: Jwk[] | undefined = opts.jwks
     ? JSON.parse(opts.jwks).map(parseJwkDates)
     : undefined;
+  const alg = jwtOptions.jwks.keyPairConfig.alg;
+  // The jwks table can also hold keys of Better Auth's jwt plugin, used by
+  // oauthProvider, in another algorithm.
+  const isConvexKey = (key: KeyWithAlg) => getKeyAlg(key, alg) === alg;
+  const findConvexKeys = async (ctx: {
+    context: { adapter: { findMany: (args: any) => Promise<unknown> } };
+  }) =>
+    (
+      (await ctx.context.adapter.findMany({
+        model: "jwks",
+        sortBy: { field: "createdAt", direction: "desc" },
+      })) as Jwk[]
+    ).filter(isConvexKey);
+  // Stores a new Convex key, or returns the one a concurrent request stored
+  // first. Better Auth's jwt plugin reads the keys and creates one if there's
+  // none, so concurrent first requests create several. It can afford that, as
+  // it reads the keys again to verify, but Convex caches the JWKS for up to 10
+  // minutes and rejects tokens signed with a key created after it was read.
+  // Same steps as Better Auth's createOrFindVerification: a fixed id makes the
+  // first insert win, and the others read the winner.
+  const createConvexKey: NonNullable<
+    NonNullable<JwtOptions["adapter"]>["createJwk"]
+  > = async (webKey, ctx) => {
+    const { adapter } = ctx.context;
+    const data = { ...webKey, createdAt: new Date() };
+    // The Convex adapter only checks the chosen id. Others make it the row's
+    // id, so a rotated key would keep the kid of the old one.
+    if (adapter.id !== "convex") {
+      return await adapter.create<Omit<Jwk, "id">, Jwk>({
+        model: "jwks",
+        data,
+      });
+    }
+    try {
+      return await adapter.create<Omit<Jwk, "id">, Jwk>({
+        model: "jwks",
+        data: { ...data, id: CONVEX_KEY_ID[alg] } as typeof data,
+        forceAllowId: true,
+      });
+    } catch (error) {
+      const stored = (await findConvexKeys(ctx))
+        .map(parseJwkDates)
+        .find((key) => !key.expiresAt || key.expiresAt > new Date());
+      if (stored) {
+        return stored;
+      }
+      // Local Install schemas generated before jwks had customId
+      if (!/has no customId field/.test(String(error))) {
+        throw error;
+      }
+      if (!didWarnCustomIdMissing) {
+        didWarnCustomIdMissing = true;
+        // eslint-disable-next-line no-console
+        console.warn(
+          "[convex-better-auth] The jwks table has no customId field, so concurrent requests can create several signing keys, and Convex rejects tokens signed with the later ones for up to 10 minutes. Regenerate the Better Auth schema (Local Install)."
+        );
+      }
+      return await adapter.create<Omit<Jwk, "id">, Jwk>({
+        model: "jwks",
+        data,
+      });
+    }
+  };
   const jwt = jwtPlugin({
     ...jwtOptions,
     adapter: {
@@ -249,14 +353,7 @@ export const convex = (opts: {
         if (opts.jwks) {
           throw new Error("Not implemented");
         }
-        // TODO: remove when date parsing for jwks adapter is fixed upstream
-        return await ctx.context.adapter.create<Omit<Jwk, "id">, Jwk>({
-          model: "jwks",
-          data: {
-            ...webKey,
-            createdAt: new Date(),
-          },
-        });
+        return await createConvexKey(webKey, ctx);
       },
       getJwks: async (ctx) => {
         if (opts.jwks) {
@@ -274,22 +371,6 @@ export const convex = (opts: {
       },
     },
   });
-  const alg = jwtOptions.jwks.keyPairConfig.alg;
-  // The jwks table can also hold keys of Better Auth's jwt plugin, used by
-  // oauthProvider, in another algorithm. Keys without an alg predate the
-  // column and count as the configured one, as in Better Auth's
-  // getLatestKeyByAlg.
-  const isConvexKey = (key: { alg?: string | null }) =>
-    key.alg == null || key.alg === alg;
-  const findConvexKeys = async (ctx: {
-    context: { adapter: { findMany: (args: any) => Promise<unknown> } };
-  }) =>
-    (
-      (await ctx.context.adapter.findMany({
-        model: "jwks",
-        sortBy: { field: "createdAt", direction: "desc" },
-      })) as Jwk[]
-    ).filter(isConvexKey);
   const deleteConvexKeys = async (
     ctx: Parameters<typeof findConvexKeys>[0] & {
       context: { adapter: { deleteMany: (args: any) => Promise<unknown> } };
@@ -307,7 +388,11 @@ export const convex = (opts: {
   const latestConvexKey = async (ctx: Parameters<typeof createJwk>[0]) => {
     let [key] = await findConvexKeys(ctx as any);
     if (!key) {
-      await createJwk(ctx, jwtOptions);
+      // Not jwt.options: with a static JWKS, this creates the next one
+      await createJwk(ctx, {
+        ...jwtOptions,
+        adapter: { createJwk: createConvexKey },
+      });
       [key] = await findConvexKeys(ctx as any);
     }
     // With alg set, Better Auth doesn't default the static key to EdDSA.

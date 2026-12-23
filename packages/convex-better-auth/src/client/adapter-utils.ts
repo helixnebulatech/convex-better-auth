@@ -373,7 +373,11 @@ export const checkUniqueFields = async <
         .take(2);
     }
     if (existingDocs.some((existingDoc) => existingDoc._id !== doc?._id)) {
-      throw new Error(`${table} ${constraintName} already exists`);
+      // Better Auth's isUniqueViolation recognizes the error by "unique
+      // constraint" in the message, and then reads the existing row or retries
+      throw new Error(
+        `Unique constraint failed: ${table} ${constraintName} already exists`
+      );
     }
   }
 };
