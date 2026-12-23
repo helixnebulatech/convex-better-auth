@@ -148,6 +148,64 @@ convex({
   correctly.
 </Callout>
 
+### Rotating the signing key
+
+`auth.api.rotateKeys()` replaces the key that signs Convex JWTs. It can only be
+called from your Convex functions, not over HTTP. There are two ways, because
+Convex caches the JWKS for up to 10 minutes and rejects JWTs signed with a key
+it hasn't read yet:
+
+| Call                                      | Old key                                                     | Requests                                      |
+| ----------------------------------------- | ----------------------------------------------------------- | --------------------------------------------- |
+| `rotateKeys({ body: { gradual: true } })` | Signs for 11 more minutes, then valid until its JWTs expire | Not rejected                                  |
+| `rotateKeys()`                            | Deleted at once                                             | New JWTs can be rejected for up to 10 minutes |
+
+Use the gradual rotation for routine changes, such as a key rotation policy:
+
+```ts title="convex/auth.ts"
+export const rotateKeys = internalAction({
+  args: {},
+  handler: async (ctx) => {
+    const auth = createAuth(ctx);
+    await auth.api.rotateKeys({ body: { gradual: true } });
+  },
+});
+```
+
+```bash
+npx convex run auth:rotateKeys
+```
+
+With the default times, a gradual rotation at 12:00 goes like this:
+
+- **12:00** The new key is created. Both keys are published, and the old one
+  keeps signing.
+- **12:11** The new key starts signing. By then Convex has read it.
+- **12:27** The old key is no longer published. Its last JWTs expired at 12:26
+  (`jwt.expirationSeconds`, 15 minutes by default). The next gradual rotation
+  deletes its row.
+
+Nothing is scheduled: each request picks the key by the time. Calling it again
+before the new key signs changes nothing and returns the same new key.
+
+Set `delaySeconds` if your deployment caches the JWKS for longer, such as a
+self-hosted one with a higher `HTTP_CACHE_MAX_TTL_SECONDS`. It has to be longer
+than the cache time, or requests can be rejected as with `rotateKeys()`:
+
+```ts
+await auth.api.rotateKeys({ body: { gradual: true, delaySeconds: 60 * 60 } });
+```
+
+<Callout type="warn">
+  If a private key has leaked, call `rotateKeys()` without `gradual`. A gradual
+  rotation keeps accepting the leaked key until it's no longer published, and
+  even after `rotateKeys()` Convex accepts it until its cached JWKS expires.
+</Callout>
+
+With a [static JWKS](/experimental#static-jwks), `gradual` throws an error:
+Convex reads the keys from your auth config, so replace the `JWKS` environment
+variable with the output of `rotateKeys()` instead.
+
 ## Client Plugin
 
 The client plugin provides type inference for the Better Auth client. It has no

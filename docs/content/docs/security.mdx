@@ -307,8 +307,24 @@ its own, which is fine there because it reads the keys again to verify. Convex
 caches the JWKS for up to 10 minutes, so it would reject tokens signed with a
 key stored after it was read. The component does what Better Auth does for
 verification values (`createOrFindVerification`): it creates the row with a
-fixed id, and a request that finds the id taken reads the stored row. For the
-same reason, after `rotateKeys` Convex can reject new JWTs for up to 10 minutes.
+fixed id, and a request that finds the id taken reads the stored row.
+
+For the same reason, after `rotateKeys()`, which deletes the old key, Convex can
+reject new JWTs for up to 10 minutes. `rotateKeys({ body: { gradual: true } })`
+avoids it with the fields Better Auth's `jwt` plugin rotates keys with: the old
+key gets an `expiresAt`, and stays published for a grace period after it. There
+are two differences:
+
+- Better Auth signs with the new key as soon as it's stored. Here the old key
+  signs until its `expiresAt`, 11 minutes later by default, so Convex has read
+  the new one by then.
+- Better Auth publishes an expired key for 30 more days by default. Here it's
+  published until the last JWTs signed with it have expired
+  (`jwt.expirationSeconds`), plus a minute for clock differences.
+
+A gradual rotation keeps the old key valid in the meantime, so don't use it for
+a leaked key. See
+[Rotating the signing key](/api/convex-plugin#rotating-the-signing-key).
 
 ## Users returned to the client
 

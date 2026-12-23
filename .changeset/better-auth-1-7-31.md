@@ -4,9 +4,9 @@
 
 The `better-auth` peer range is now `>=1.7.31 <1.8.0`, up from `>=1.7.25`.
 Install `better-auth@~1.7.31`, and the same version of any `@better-auth/*`
-package. The component functions and the options don't change. The schema gets
-an optional, indexed `jwks.customId` field: with Local Install, regenerate it.
-See
+package. The component functions and the plugin options don't change. The schema
+gets an optional, indexed `jwks.customId` field: with Local Install, regenerate
+it. See
 [Upgrading to 0.13.12](https://github.com/helixnebulatech/convex-better-auth/blob/main/docs/content/docs/migrations/migrate-to-0-13.mdx#upgrading-to-01312).
 
 **Concurrent first requests create one signing key.** On a deployment without a
@@ -25,6 +25,23 @@ so it changes on rotation. Keeping 2048 bit keys was rejected, since the race
 also happens with them and they'd be weaker than Better Auth's. So was a new
 component function, which every Local Install would have to export. A Local
 Install schema without the field works as before, with a warning.
+
+**Signing keys can be rotated without rejected requests.**
+`auth.api.rotateKeys()` deletes the old key and signs with the new one at once,
+so Convex rejects new JWTs until its cached JWKS expires, up to 10 minutes. The
+new `auth.api.rotateKeys({ body: { gradual: true } })` publishes both keys,
+signs with the old one for 11 more minutes and then with the new one, and stops
+publishing the old one when its last JWTs have expired. `delaySeconds` changes
+the wait, for deployments with a longer cache. `rotateKeys()` without options
+works as before, and is still the one to use for a leaked key. The state is kept
+the way Better Auth's `jwt` plugin does it, in the old key's `expiresAt` plus a
+grace period, so there's no new schema field or scheduled job. Better Auth signs
+with the new key right away, which works for it because it reads the keys again
+to verify. Two alternatives were rejected: sending a shorter `Cache-Control`
+with the JWKS, which would override the cache time of the deployment, and always
+publishing a second key in advance, which every app would carry even if it never
+rotates. See
+[Rotating the signing key](https://github.com/helixnebulatech/convex-better-auth/blob/main/docs/content/docs/api/convex-plugin.mdx#rotating-the-signing-key).
 
 **Unique violations are recognized by Better Auth.** Since 1.7.28, email and
 phone OTP requests for the same address at the same time rely on

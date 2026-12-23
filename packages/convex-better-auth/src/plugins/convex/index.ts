@@ -11,6 +11,7 @@ import { createJwk, jwt as jwtPlugin, signJWT } from "better-auth/plugins/jwt";
 import type { JwtOptions, Jwk } from "better-auth/plugins/jwt";
 import { omit } from "convex-helpers";
 import type { AuthConfig, AuthProvider } from "convex/server";
+import { z } from "zod";
 import { VERSION } from "../../version.js";
 
 export const JWT_COOKIE_NAME = "convex_jwt";
@@ -62,6 +63,43 @@ const CONVEX_KEY_ID: Record<ReturnType<typeof getJwksAlg>, string> = {
   EdDSA: "68735cb4-73c7-57ff-938d-12b69e24c86a",
   RS256: "9b505796-3378-529b-ba00-0552055c2c2c",
 };
+// Id for the key that follows another one, the same for concurrent requests.
+// Derived like the ids above, as the old key can still hold one of them.
+const nextConvexKeyId = async (alg: string, previousId: string) => {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`convex-signing-key:${alg}:${previousId}`)
+  );
+  const hex = [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `5${hex.slice(13, 16)}`,
+    `a${hex.slice(17, 20)}`,
+    hex.slice(20, 32),
+  ].join("-");
+};
+
+// Convex caches the JWKS for up to 10 minutes, plus a minute of margin
+const GRADUAL_ROTATION_DELAY_SECONDS = 60 * 11;
+// Clocks of Convex and of the server can differ a bit
+const CLOCK_TOLERANCE_SECONDS = 60;
+
+const isLiveKey = (key: Jwk) => !key.expiresAt || key.expiresAt > new Date();
+
+// Key to sign with, from keys sorted newest first. Better Auth takes the newest
+// live key. In a gradual rotation that's the next one, which Convex may not
+// have read yet, so the key being replaced signs until it expires.
+const pickSigningKey = (keys: Jwk[]): Jwk | undefined => {
+  const live = keys.filter(isLiveKey);
+  const [expiring] = live
+    .filter((key) => key.expiresAt)
+    .sort((a, b) => a.expiresAt!.getTime() - b.expiresAt!.getTime());
+  return expiring ?? live[0];
+};
+
 // Module state only lasts for one function run on Convex
 let didWarnCustomIdMissing = false;
 
@@ -257,6 +295,9 @@ export const convex = (opts: {
 }) => {
   const jwtExpirationSeconds =
     opts.jwt?.expirationSeconds ?? opts.jwtExpirationSeconds ?? 60 * 15;
+  // How long a replaced key is still published. Better Auth's default is 30
+  // days, but it's only needed until the last JWTs signed with it expire.
+  const keyGraceSeconds = jwtExpirationSeconds + CLOCK_TOLERANCE_SECONDS;
   const providerConfig = parseAuthConfig(opts.authConfig, opts);
 
   const jwtOptions = {
@@ -278,6 +319,7 @@ export const convex = (opts: {
       keyPairConfig: {
         alg: getJwksAlg(providerConfig),
       },
+      ...(opts.jwks ? {} : { gracePeriod: keyGraceSeconds }),
     },
   } satisfies JwtOptions;
   const jwks: Jwk[] | undefined = opts.jwks
@@ -295,7 +337,9 @@ export const convex = (opts: {
         model: "jwks",
         sortBy: { field: "createdAt", direction: "desc" },
       })) as Jwk[]
-    ).filter(isConvexKey);
+    )
+      .filter(isConvexKey)
+      .map(parseJwkDates);
   // Stores a new Convex key, or returns the one a concurrent request stored
   // first. Better Auth's jwt plugin reads the keys and creates one if there's
   // none, so concurrent first requests create several. It can afford that, as
@@ -303,31 +347,42 @@ export const convex = (opts: {
   // minutes and rejects tokens signed with a key created after it was read.
   // Same steps as Better Auth's createOrFindVerification: a fixed id makes the
   // first insert win, and the others read the winner.
-  const createConvexKey: NonNullable<
-    NonNullable<JwtOptions["adapter"]>["createJwk"]
-  > = async (webKey, ctx) => {
+  const createConvexKey = async (
+    webKey: Omit<Jwk, "id">,
+    ctx: Parameters<typeof createJwk>[0],
+    // Set by a gradual rotation: the key this one replaces, still live
+    previous?: Jwk
+  ): Promise<Jwk> => {
     const { adapter } = ctx.context;
     const data = { ...webKey, createdAt: new Date() };
+    const createRow = (id?: string) =>
+      adapter.create<Omit<Jwk, "id">, Jwk>({
+        model: "jwks",
+        data: { ...data, ...(id ? { id } : {}) } as typeof data,
+        ...(id ? { forceAllowId: true } : {}),
+      });
     // The Convex adapter only checks the chosen id. Others make it the row's
     // id, so a rotated key would keep the kid of the old one.
     if (adapter.id !== "convex") {
-      return await adapter.create<Omit<Jwk, "id">, Jwk>({
-        model: "jwks",
-        data,
-      });
+      return await createRow();
     }
+    const id = previous
+      ? await nextConvexKeyId(alg, previous.id)
+      : CONVEX_KEY_ID[alg];
     try {
-      return await adapter.create<Omit<Jwk, "id">, Jwk>({
-        model: "jwks",
-        data: { ...data, id: CONVEX_KEY_ID[alg] } as typeof data,
-        forceAllowId: true,
-      });
+      return await createRow(id);
     } catch (error) {
-      const stored = (await findConvexKeys(ctx))
-        .map(parseJwkDates)
-        .find((key) => !key.expiresAt || key.expiresAt > new Date());
+      const keys = await findConvexKeys(ctx);
+      const stored = keys.find((key) =>
+        previous ? !key.expiresAt : isLiveKey(key)
+      );
       if (stored) {
         return stored;
+      }
+      // The id is held by an expired key: a gradual rotation stopped before it
+      // stored the next one
+      if (!previous && keys[0]) {
+        return await createConvexKey(webKey, ctx, keys[0]);
       }
       // Local Install schemas generated before jwks had customId
       if (!/has no customId field/.test(String(error))) {
@@ -340,10 +395,7 @@ export const convex = (opts: {
           "[convex-better-auth] The jwks table has no customId field, so concurrent requests can create several signing keys, and Convex rejects tokens signed with the later ones for up to 10 minutes. Regenerate the Better Auth schema (Local Install)."
         );
       }
-      return await adapter.create<Omit<Jwk, "id">, Jwk>({
-        model: "jwks",
-        data,
-      });
+      return await createRow();
     }
   };
   const jwt = jwtPlugin({
@@ -384,20 +436,86 @@ export const convex = (opts: {
       });
     }
   };
+  // With alg set, Better Auth doesn't default the static key to EdDSA.
+  // Dates as millis, since Convex functions can't return Date objects.
+  const exportKey = (key: Jwk | undefined) => datesToMillis([{ ...key, alg }]);
   // Latest Convex key, created if there's none, for static JWKS output
   const latestConvexKey = async (ctx: Parameters<typeof createJwk>[0]) => {
-    let [key] = await findConvexKeys(ctx as any);
+    const newest = async () => (await findConvexKeys(ctx)).find(isLiveKey);
+    let key = await newest();
     if (!key) {
       // Not jwt.options: with a static JWKS, this creates the next one
       await createJwk(ctx, {
         ...jwtOptions,
-        adapter: { createJwk: createConvexKey },
+        adapter: { createJwk: (webKey) => createConvexKey(webKey, ctx) },
       });
-      [key] = await findConvexKeys(ctx as any);
+      key = await newest();
     }
-    // With alg set, Better Auth doesn't default the static key to EdDSA.
-    // Dates as millis, since Convex functions can't return Date objects.
-    return datesToMillis([{ ...key, alg }]);
+    return exportKey(key);
+  };
+  // Publishes the next key while the current one keeps signing, so Convex has
+  // read it by the time tokens are signed with it. The state is the current
+  // key's expiresAt, as in Better Auth's key rotation: it signs until then, and
+  // is published for gracePeriod after that.
+  const rotateGradually = async (
+    ctx: Parameters<typeof createJwk>[0],
+    delaySeconds: number
+  ) => {
+    const { adapter } = ctx.context;
+    const keys = await findConvexKeys(ctx);
+    const live = keys.filter(isLiveKey);
+    const [current] = live;
+    if (!current) {
+      return await latestConvexKey(ctx);
+    }
+    // Already rotating: the next key is stored, and changing when it starts
+    // signing could be too early for Convex
+    if (live.some((key) => key.expiresAt) && !current.expiresAt) {
+      return exportKey(current);
+    }
+    const setExpiresAt = async (ids: string[], expiresAt: Date | null) =>
+      await adapter.updateMany({
+        model: "jwks",
+        where: [{ field: "id", operator: "in", value: ids }],
+        update: { expiresAt },
+      });
+    const next = await createJwk(ctx, {
+      ...jwtOptions,
+      adapter: {
+        // Runs once the key pair is generated, which can take seconds
+        createJwk: async (webKey) => {
+          // Before the next key is stored, or it would sign right away
+          await setExpiresAt(
+            live.map((key) => key.id),
+            new Date(Date.now() + delaySeconds * 1000)
+          );
+          try {
+            return await createConvexKey(webKey, ctx, current);
+          } catch (error) {
+            // In an action the update stays, so without this the current key
+            // would expire with none to follow it
+            for (const key of live) {
+              await setExpiresAt([key.id], key.expiresAt ?? null);
+            }
+            throw error;
+          }
+        },
+      },
+    });
+    const unused = keys.filter(
+      (key) =>
+        key.expiresAt &&
+        key.expiresAt.getTime() + keyGraceSeconds * 1000 < Date.now()
+    );
+    if (unused.length > 0) {
+      await adapter.deleteMany({
+        model: "jwks",
+        where: [
+          { field: "id", operator: "in", value: unused.map((key) => key.id) },
+        ],
+      });
+    }
+    return exportKey(next);
   };
   // Signs the Convex JWT for a session, as Better Auth's jwt plugin does in
   // getJwtToken. The algorithm is pinned, as oauthProvider does, so a key of
@@ -407,7 +525,20 @@ export const convex = (opts: {
     session: { user: User & Record<string, any>; session: Session }
   ) =>
     await signJWT(ctx, {
-      options: jwt.options,
+      options: opts.jwks
+        ? jwt.options
+        : {
+            ...jwt.options,
+            adapter: {
+              ...jwt.options.adapter,
+              getJwks: async () => {
+                const key = pickSigningKey(await findConvexKeys(ctx));
+                // Without expiresAt, so Better Auth doesn't find it expired a
+                // moment later and creates another key
+                return key ? [{ ...key, expiresAt: undefined }] : [];
+              },
+            },
+          },
       payload: {
         iat: Math.floor(Date.now() / 1000),
         ...(await jwtOptions.jwt.definePayload(session)),
@@ -736,15 +867,46 @@ export const convex = (opts: {
         {
           isAction: true,
           method: "POST",
+          body: z
+            .object({
+              /**
+               * Keep signing with the current key until Convex has read the new
+               * one, so no request is rejected. Not for a leaked key, which
+               * stays valid until its last JWTs expire.
+               */
+              gradual: z.boolean().optional(),
+              /**
+               * With `gradual`, seconds until the new key signs. Has to be
+               * longer than Convex caches the JWKS (10 minutes by default).
+               *
+               * @default 660
+               */
+              delaySeconds: z.number().int().positive().optional(),
+            })
+            .refine((body) => body.gradual || body.delaySeconds === undefined, {
+              message: "delaySeconds needs gradual: true",
+            })
+            .optional(),
           metadata: {
             SERVER_ONLY: true,
             openapi: {
               description:
-                "Delete and regenerate JWKS, and return the new JWKS for static usage",
+                "Replace the signing key, at once or gradually, and return the new JWKS for static usage",
             },
           },
         },
         async (ctx) => {
+          if (ctx.body?.gradual) {
+            if (opts.jwks) {
+              throw new Error(
+                "Gradual rotation needs the JWKS from the database, but the Convex plugin has a static one. Call rotateKeys() without gradual and update the static JWKS."
+              );
+            }
+            return await rotateGradually(
+              ctx,
+              ctx.body.delaySeconds ?? GRADUAL_ROTATION_DELAY_SECONDS
+            );
+          }
           // Keys of other plugins, such as Better Auth's jwt plugin, stay
           await deleteConvexKeys(ctx);
           return await latestConvexKey(ctx);

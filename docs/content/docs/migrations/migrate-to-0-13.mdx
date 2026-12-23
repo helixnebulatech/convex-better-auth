@@ -666,8 +666,8 @@ These Better Auth changes can affect Convex apps. Read the
 ## Upgrading to 0.13.12
 
 0.13.12 needs Better Auth 1.7.31 or later. The component functions and the
-options don't change. The schema gets one optional field with an index,
-`jwks.customId`.
+plugin options don't change. The schema gets one optional field with an index,
+`jwks.customId`, and `rotateKeys` can now rotate without rejected requests.
 
 Upgrade the component, Better Auth and every `@better-auth/*` package you use in
 one command:
@@ -689,6 +689,15 @@ the cache expired. Better Auth 1.7.31 makes this more likely, as its 3072 bit
 RSA keys take longer to generate. Now the first key stored is the only one, and
 every request signs with it. See
 [Tokens and revocation](/security#tokens-and-revocation).
+
+### Rotating the signing key without rejected requests
+
+`auth.api.rotateKeys({ body: { gradual: true } })` publishes the new key at once
+and signs with it 11 minutes later, when Convex has read it. `rotateKeys()`
+works as before: it deletes the old key at once, and Convex can reject new JWTs
+for up to 10 minutes. Keep it for a leaked key. If you don't rotate keys,
+nothing changes. See
+[Rotating the signing key](/api/convex-plugin#rotating-the-signing-key).
 
 ### Unique constraint errors
 
@@ -738,11 +747,11 @@ These Better Auth changes can affect Convex apps. Read the
 - **JWT keys:** new `RS256` and `PS256` keys are 3072 bits instead of 2048
   (1.7.31). `getAuthConfigProvider()` uses RS256, so the next Convex key the
   component creates is 3072 bits. Existing keys stay as they are, and there's no
-  need to replace them. If you do, `rotateKeys` deletes the old key at once, and
-  Convex rejects JWTs signed with the new one until its cached JWKS expires, up
-  to 10 minutes. With a [static JWKS](/experimental) there's no such cache.
-  Tokens without a pinned algorithm prefer a key of `jwks.keyPairConfig.alg`
-  (1.7.27); the Convex JWT is always pinned to the algorithm Convex expects.
+  need to replace them. If you want to, use a
+  [gradual rotation](/api/convex-plugin#rotating-the-signing-key), so that
+  Convex doesn't reject any request. Tokens without a pinned algorithm prefer a
+  key of `jwks.keyPairConfig.alg` (1.7.27); the Convex JWT is always pinned to
+  the algorithm Convex expects.
 - **Verification hooks:** `createVerificationValue` and
   `updateVerificationByIdentifier` resolve to `null` when a hook blocks the
   write. Check the result in your own plugins (1.7.29).

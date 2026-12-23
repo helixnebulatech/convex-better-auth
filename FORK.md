@@ -17,7 +17,7 @@ the latest Better Auth without waiting for upstream releases.
 | 0.13.9  | `>=1.7.16 <1.8.0` | 0.13.8 + fixes backported and audited from upstream `0.12.7` and `0.13.0`      |
 | 0.13.10 | `>=1.7.18 <1.8.0` | 0.13.9 + Better Auth 1.7.18, security notes on direct `auth.api` calls         |
 | 0.13.11 | `>=1.7.25 <1.8.0` | 0.13.10 + Better Auth 1.7.25, CORS keeps the headers Better Auth exposes       |
-| 0.13.12 | `>=1.7.31 <1.8.0` | 0.13.11 + Better Auth 1.7.31, one signing key for concurrent requests          |
+| 0.13.12 | `>=1.7.31 <1.8.0` | 0.13.11 + Better Auth 1.7.31, one signing key, gradual key rotation            |
 
 ## Use it in an app
 
@@ -159,6 +159,9 @@ web origin.
 - Concurrent first requests create a single Convex signing key, with the same
   `customId` in the `jwks` table. Convex caches the JWKS and rejected tokens
   signed with the later keys.
+- `rotateKeys({ body: { gradual: true } })` publishes the next signing key and
+  signs with it once Convex has read it, so no request is rejected. It uses
+  `expiresAt` and a grace period, as Better Auth's `jwt` plugin does.
 - JWT keys saved before the `alg` column get their algorithm from the key, as in
   Better Auth's `jwt` plugin since 1.7.31.
 - Plugin endpoint keys are unique across Better Auth's official plugins, as
