@@ -159,6 +159,8 @@ web origin.
 - Concurrent first requests create a single Convex signing key, with the same
   `customId` in the `jwks` table. Convex caches the JWKS and rejected tokens
   signed with the later keys.
+- JWT keys saved before the `alg` column get their algorithm from the key, as in
+  Better Auth's `jwt` plugin since 1.7.31.
 - Plugin endpoint keys are unique across Better Auth's official plugins, as
   theirs are. Better Auth merges every plugin's endpoints by key, so a shared
   key silently replaced the other plugin's endpoint:

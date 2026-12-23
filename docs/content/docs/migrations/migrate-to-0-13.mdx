@@ -690,6 +690,18 @@ RSA keys take longer to generate. Now the first key stored is the only one, and
 every request signs with it. See
 [Tokens and revocation](/security#tokens-and-revocation).
 
+### Unique constraint errors
+
+Errors for a taken id or unique field now start with
+`Unique constraint failed:`, for example
+`Unique constraint failed: user email already exists`. The rest of the text is
+the same, so only code that compares the whole message needs a change. Better
+Auth looks for "unique constraint" to recognize these errors, and without it:
+
+- Of two email or phone OTP requests for the same address at the same time, one
+  failed with a 500. Now both send the same valid code.
+- A device code that was already taken failed instead of being generated again.
+
 ### Verification hooks and the cross domain plugin
 
 If a `databaseHooks.verification.create.before` hook returns `false`, the cross
