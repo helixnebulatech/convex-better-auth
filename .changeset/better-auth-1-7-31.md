@@ -97,3 +97,7 @@ end-to-end tests on a local Convex backend. Nothing else needed a change:
   (1.7.28); the adapter deletes the row and the existing revocation tests pass.
 - New RSA keys are 3072 bits (1.7.31), which Convex accepts for RS256.
 - The component schema generated with `auth@1.7.31` only adds `jwks.customId`.
+
+**Dependencies:** `convex-helpers` is now `^0.1.140`, `jose` `^6.3.1` and
+`type-fest` `^6.0.3`, which is only used inside the package, so the published
+types are the same. The peer ranges of `convex` and `react` don't change.

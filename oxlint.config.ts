@@ -150,6 +150,11 @@ export default defineConfig({
         "@convex-dev/no-schema-import-cycle": "off",
         "@convex-dev/no-duplicate-indexes": "off",
         "@convex-dev/no-process-env": "off",
+        // React Compiler diagnostics. The provider builds its useAuth hook in
+        // a useMemo and lists fewer dependencies on purpose, as upstream does
+        // (see src/react). react/rules-of-hooks still applies.
+        "react/hooks": "off",
+        "react/memo-dependencies": "off",
       },
     },
     {
@@ -163,6 +168,10 @@ export default defineConfig({
         "vitest/no-conditional-tests": "off",
         // The adapter suite is skipped, with its reason, on old Node versions.
         "vitest/no-disabled-tests": "off",
+        "vitest/padding-around-after-each-blocks": "off",
+        "vitest/padding-around-before-each-blocks": "off",
+        "vitest/padding-around-describe-blocks": "off",
+        "vitest/padding-around-expect-groups": "off",
         "vitest/prefer-todo": "off",
         "vitest/prefer-called-once": "off",
         // Its fix turns toHaveBeenCalled() into toHaveBeenCalledWith(), which
