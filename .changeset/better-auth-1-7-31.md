@@ -41,16 +41,18 @@ in the fields Better Auth's `jwt` plugin uses, so there's no new schema field or
 scheduled job: the new key's `createdAt` is the time it starts signing, and the
 old key gets it as `expiresAt`, plus a grace period. Storing the new key is the
 only write that decides the switch, so overlapping rotations keep the first
-time, `rotateKeys()` in the middle of one doesn't bring it forward, and a failed
-one changes nothing. Setting the old key's `expiresAt` first was tried and
-rejected, as it takes two writes and an undo that can cross with another
-rotation. The grace period is the JWT lifetime plus a minute, or at least Better
-Auth's 30 days with a custom `jwt.definePayload`, since that can return its own
-`exp`. Better Auth signs with the new key right away, which works for it because
-it reads the keys again to verify. Two alternatives were rejected: sending a
-shorter `Cache-Control` with the JWKS, which would override the cache time of
-the deployment, and always publishing a second key in advance, which every app
-would carry even if it never rotates. See
+time, `rotateKeys()` in the middle of one doesn't bring it forward, and if it
+fails nothing changes. If the call fails later, while setting the old key's
+`expiresAt`, the switch still happens and calling it again finishes the
+rotation. Setting the old key's `expiresAt` first was tried and rejected, as it
+takes two writes and an undo that can cross with another rotation. The grace
+period is the JWT lifetime plus a minute, or at least Better Auth's 30 days with
+a custom `jwt.definePayload`, since that can return its own `exp`. Better Auth
+signs with the new key right away, which works for it because it reads the keys
+again to verify. Two alternatives were rejected: sending a shorter
+`Cache-Control` with the JWKS, which would override the cache time of the
+deployment, and always publishing a second key in advance, which every app would
+carry even if it never rotates. See
 [Rotating the signing key](https://github.com/helixnebulatech/convex-better-auth/blob/main/docs/content/docs/api/convex-plugin.mdx#rotating-the-signing-key).
 
 **Unique violations are recognized by Better Auth.** Since 1.7.28, email and

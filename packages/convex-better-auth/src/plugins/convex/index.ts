@@ -449,7 +449,9 @@ export const convex = (opts: {
   // the time it starts signing as its createdAt, is all it takes: concurrent
   // rotations get the key and time stored first, and if it fails nothing
   // changes. The keys it replaces then get that time as expiresAt, as in Better
-  // Auth's key rotation, and are published for gracePeriod after it.
+  // Auth's key rotation, and are published for gracePeriod after it. If only
+  // that fails, the call throws but the switch still happens: the old key stays
+  // published until another call gives it its expiresAt.
   const rotateGradually = async (
     ctx: Parameters<typeof createJwk>[0],
     delaySeconds: number

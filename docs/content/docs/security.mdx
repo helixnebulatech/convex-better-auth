@@ -327,7 +327,10 @@ are two differences:
   stored with the time it starts signing as its `createdAt`, 11 minutes later by
   default, so Convex has read it by then. The old key signs until that time,
   which is also its `expiresAt`. Storing the new key is a single write, so
-  overlapping rotations can't change the time, and a failed one changes nothing.
+  overlapping rotations can't change the time, and if it fails nothing changes.
+  If the call fails after it, while setting the `expiresAt` of the old key, the
+  new key is still used at that time, but the old one stays published until you
+  call it again.
 - Better Auth publishes an expired key for 30 more days by default. Here it's
   published until the last JWTs signed with it have expired
   (`jwt.expirationSeconds`), plus a minute for clock differences. With a custom

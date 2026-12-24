@@ -190,7 +190,8 @@ its own JWKS endpoint has to verify.
 
 Nothing is scheduled: each request picks the key by the time. Calling it again
 before the new key signs returns the same new key and doesn't move the switch,
-also when two calls overlap.
+also when two calls overlap. If a call throws, call it again: it starts the
+rotation or finishes the one that stopped halfway.
 
 If you set `jwt.definePayload`, the old key is published for 30 days after it
 stops signing, Better Auth's default, instead of until 12:27: a custom payload

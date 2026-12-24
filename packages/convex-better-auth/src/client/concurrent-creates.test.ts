@@ -616,18 +616,22 @@ describe("concurrent creates", { timeout: 20_000 }, () => {
     });
 
     it("expires the old key on the next call when a rotation stopped halfway", async () => {
-      const { auth, rows, sign, published, current } = await started();
-      const [next] = await auth.api.rotateKeys(gradual);
-      await (
-        await rows()
-      ).update({
-        model: "jwks",
-        where: [{ field: "id", value: current }],
-        update: { expiresAt: null },
-      });
+      const { auth, rows, jwksRows, sign, published, current } =
+        await started();
+      vi.spyOn(await rows(), "updateMany").mockRejectedValueOnce(
+        new Error("write failed")
+      );
+      await expect(auth.api.rotateKeys(gradual)).rejects.toThrow(
+        "write failed"
+      );
+      // The next key is stored, and the old one has no expiresAt yet
+      const stored = await jwksRows();
+      expect(stored.every((key) => !key.expiresAt)).toBe(true);
+      const next = stored.find((key) => key.id !== current)!;
+      later(MINUTE);
       expect(kidOf(await sign())).toBe(current);
       expect((await auth.api.rotateKeys(gradual))[0].id).toBe(next.id);
-      later(11 * MINUTE);
+      later(10 * MINUTE);
       expect(kidOf(await sign())).toBe(next.id);
       later(17 * MINUTE);
       expect(await published()).toEqual([next.id]);
