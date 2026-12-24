@@ -680,6 +680,10 @@ With Local Install, regenerate the schema to add `jwks.customId`. Until you do,
 the component logs a warning when it creates a signing key and works as before.
 See [Regenerate schema](#regenerate-schema).
 
+To go back to 0.13.11 after 0.13.12 has created a signing key, first remove the
+`customId` field from the rows of the `jwks` table in the Convex dashboard. The
+earlier schema doesn't have it, so Convex refuses the deploy otherwise.
+
 ### One signing key for concurrent first requests
 
 On a deployment without a signing key, concurrent first requests each created
@@ -687,8 +691,9 @@ one. Convex caches the JWKS for up to 10 minutes, so if it read it before the
 last key was stored, it rejected every new JWT with `InvalidAuthHeader` until
 the cache expired. Better Auth 1.7.31 makes this more likely, as its 3072 bit
 RSA keys take longer to generate. Now the first key stored is the only one, and
-every request signs with it. See
-[Tokens and revocation](/security#tokens-and-revocation).
+every request signs with it. If Better Auth's `jwt` plugin is set to the same
+algorithm it can still store another, which isn't signed with until Convex has
+read it. See [Tokens and revocation](/security#tokens-and-revocation).
 
 ### Rotating the signing key without rejected requests
 

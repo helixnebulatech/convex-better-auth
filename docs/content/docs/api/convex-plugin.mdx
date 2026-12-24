@@ -181,12 +181,22 @@ With the default times, a gradual rotation at 12:00 goes like this:
 - **12:00** The new key is created. Both keys are published, and the old one
   keeps signing.
 - **12:11** The new key starts signing. By then Convex has read it.
-- **12:27** The old key is no longer published. Its last JWTs expired at 12:26
-  (`jwt.expirationSeconds`, 15 minutes by default). The next gradual rotation
-  deletes its row.
+- **12:27** The old key is no longer published to Convex. Its last JWTs expired
+  at 12:26 (`jwt.expirationSeconds`, 15 minutes by default).
+
+A later gradual rotation deletes the row of the old key, 30 days after it
+expired. Better Auth's `jwt` plugin may have signed tokens with it too, which
+its own JWKS endpoint has to verify.
 
 Nothing is scheduled: each request picks the key by the time. Calling it again
-before the new key signs changes nothing and returns the same new key.
+before the new key signs returns the same new key and doesn't move the switch,
+also when two calls overlap.
+
+If you set `jwt.definePayload`, the old key is published for 30 days after it
+stops signing, Better Auth's default, instead of until 12:27: a custom payload
+can return its own `exp`, which replaces `jwt.expirationSeconds`. Prefer
+`expirationSeconds` to change how long JWTs last. JWTs with an `exp` more than
+30 days ahead can be rejected after a rotation, as in Better Auth.
 
 Set `delaySeconds` if your deployment caches the JWKS for longer, such as a
 self-hosted one with a higher `HTTP_CACHE_MAX_TTL_SECONDS`. It has to be longer

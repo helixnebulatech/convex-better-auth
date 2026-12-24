@@ -21,20 +21,27 @@ const BASE = `${ORIGIN}/api/auth`;
 // loser recognizes the unique violation and reads the winner's row
 // (createOrFindVerification), or retries with another value (device codes).
 // These run Better Auth against the component's functions.
-describe("concurrent creates", () => {
+// 3072 bit RSA keys take a while to generate, more so on a busy machine
+describe("concurrent creates", { timeout: 20_000 }, () => {
   const setup = (
     opts: {
       generateId?: "uuid";
-      withJwt?: boolean;
+      withJwt?: boolean | Parameters<typeof jwt>[0];
       staticJwks?: string;
+      definePayload?: () => Record<string, any>;
       // Runs instead of the component's create
       create?: (run: () => Promise<any>, args: any) => Promise<any>;
+      // Runs instead of the component's queries
+      query?: (run: () => Promise<any>) => Promise<any>;
     } = {}
   ) => {
     vi.stubEnv("CONVEX_SITE_URL", ORIGIN);
     const t = convexTest(schema, import.meta.glob("../component/**/*.*s"));
     const ctx = {
-      runQuery: t.query.bind(t),
+      runQuery: (fn: any, args: any) => {
+        const run = () => t.query(fn, args);
+        return opts.query ? opts.query(run) : run();
+      },
       runMutation: (fn: any, args: any) => {
         const run = () => t.mutation(fn, args);
         return opts.create && args.input?.data ? opts.create(run, args) : run();
@@ -62,8 +69,13 @@ describe("concurrent creates", () => {
         convex({
           authConfig: { providers: [getAuthConfigProvider()] },
           jwks: opts.staticJwks,
+          ...(opts.definePayload
+            ? { jwt: { definePayload: opts.definePayload } }
+            : {}),
         }),
-        ...(opts.withJwt ? [jwt()] : []),
+        ...(opts.withJwt
+          ? [jwt(opts.withJwt === true ? undefined : opts.withJwt)]
+          : []),
       ],
     });
     const rows = async () => (await auth.$context).adapter;
@@ -277,6 +289,39 @@ describe("concurrent creates", () => {
     expect(algs).toEqual(["EdDSA", "RS256"]);
   });
 
+  it("signs with a key Convex has read when the jwt plugin stores another", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { rows, signedIn } = setup();
+      const get = await signedIn();
+      const sign = async () => (await get("/convex/token")).token as string;
+      const first = await sign();
+      const cached = createLocalJWKSet(await get("/convex/jwks"));
+      // Better Auth's jwt plugin, set to the same algorithm, found no key at
+      // the same time and stores its own a bit later
+      const adapter = await rows();
+      const { id, ...row } = (
+        await adapter.findMany<Record<string, any>>({
+          model: "jwks",
+        })
+      )[0]!;
+      vi.setSystemTime(Date.now() + 2000);
+      const other = await adapter.create<Record<string, any>>({
+        model: "jwks",
+        data: { ...row, createdAt: new Date() },
+      });
+      expect(other.id).not.toBe(id);
+      const token = await sign();
+      expect(kidOf(token)).toBe(kidOf(first));
+      await jwtVerify(token, cached);
+      // Once Convex has read both, the newest signs, as in Better Auth
+      vi.setSystemTime(Date.now() + 11 * 60 * 1000);
+      expect(kidOf(await sign())).toBe(other.id);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("still creates a key, with a warning, on a schema without jwks.customId", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { signedIn, jwksRows } = setup({
@@ -382,14 +427,17 @@ describe("concurrent creates", () => {
       expect(await published()).toEqual([next.id]);
       expect(kidOf(await sign())).toBe(next.id);
 
-      // The next rotation deletes the row
       const [third] = await auth.api.rotateKeys(gradual);
-      expect((await jwksRows()).map((key) => key.id).sort()).toEqual(
-        [next.id, third.id].sort()
-      );
+      expect(await jwksRows()).toHaveLength(3);
       expect(kidOf(await sign())).toBe(next.id);
       later(11 * MINUTE);
       expect(kidOf(await sign())).toBe(third.id);
+      // A rotation deletes the rows that expired over 30 days ago
+      later(30 * 24 * 60 * MINUTE - 1000);
+      const [fourth] = await auth.api.rotateKeys(gradual);
+      expect((await jwksRows()).map((key) => key.id).sort()).toEqual(
+        [next.id, third.id, fourth.id].sort()
+      );
     });
 
     it("waits delaySeconds, for deployments with another cache time", async () => {
@@ -470,7 +518,139 @@ describe("concurrent creates", () => {
       expect(kidOf(await sign())).toBe(current);
     });
 
-    it("recovers when a rotation stopped before storing the next key", async () => {
+    // Something to wait for: reached resolves once a call gets there, and the
+    // call goes on after release()
+    const gate = () => {
+      let reach = () => {};
+      let release = () => {};
+      const reached = new Promise<void>((resolve) => (reach = resolve));
+      const released = new Promise<void>((resolve) => (release = resolve));
+      const pass = async () => {
+        reach();
+        await released;
+      };
+      return { pass, reached, release };
+    };
+    const holdNextKeyPair = () => {
+      const { pass, ...held } = gate();
+      const generateKey = crypto.subtle.generateKey.bind(crypto.subtle);
+      vi.spyOn(crypto.subtle, "generateKey").mockImplementationOnce((async (
+        ...args: Parameters<typeof generateKey>
+      ) => {
+        await pass();
+        return await generateKey(...args);
+      }) as any);
+      return held;
+    };
+
+    it("keeps the first switch time when rotations overlap", async () => {
+      const { auth, sign, jwksRows, current } = await started();
+      // The slow one read the keys before the other stored the next one
+      const keyPair = holdNextKeyPair();
+      const slow = auth.api.rotateKeys(gradual);
+      await keyPair.reached;
+      const [next] = await auth.api.rotateKeys(gradual);
+      later(MINUTE);
+      keyPair.release();
+      expect((await slow)[0].id).toBe(next.id);
+      expect(await jwksRows()).toHaveLength(2);
+      later(10 * MINUTE - 1000);
+      expect(kidOf(await sign())).toBe(current);
+      later(1000);
+      expect(kidOf(await sign())).toBe(next.id);
+    });
+
+    it("still waits when rotateKeys() replaces the key during a gradual one", async () => {
+      const { auth, sign, published, current } = await started();
+      const keyPair = holdNextKeyPair();
+      const slow = auth.api.rotateKeys(gradual);
+      await keyPair.reached;
+      const [immediate] = await auth.api.rotateKeys();
+      later(1000);
+      keyPair.release();
+      const [next] = await slow;
+      expect(new Set([current, immediate.id, next.id]).size).toBe(3);
+      expect((await published()).sort()).toEqual(
+        [immediate.id, next.id].sort()
+      );
+      later(11 * MINUTE - 1000);
+      expect(kidOf(await sign())).toBe(immediate.id);
+      later(1000);
+      expect(kidOf(await sign())).toBe(next.id);
+    });
+
+    it("doesn't switch early when an overlapping rotation fails", async () => {
+      let fail = false;
+      let holdQuery = false;
+      const lookup = gate();
+      const { auth, sign, current } = await started({
+        create: async (run, args) => {
+          if (fail && args.input.model === "jwks") {
+            fail = false;
+            holdQuery = true;
+            throw new Error("write failed");
+          }
+          return await run();
+        },
+        query: async (run) => {
+          const result = await run();
+          if (holdQuery) {
+            holdQuery = false;
+            await lookup.pass();
+          }
+          return result;
+        },
+      });
+      fail = true;
+      const failing = auth.api.rotateKeys(gradual);
+      // It failed and found no next key, then the other rotation stores it
+      await lookup.reached;
+      const [next] = await auth.api.rotateKeys(gradual);
+      lookup.release();
+      await expect(failing).rejects.toThrow("write failed");
+      expect(kidOf(await sign())).toBe(current);
+      later(11 * MINUTE - 1000);
+      expect(kidOf(await sign())).toBe(current);
+      later(1000);
+      expect(kidOf(await sign())).toBe(next.id);
+    });
+
+    it("expires the old key on the next call when a rotation stopped halfway", async () => {
+      const { auth, rows, sign, published, current } = await started();
+      const [next] = await auth.api.rotateKeys(gradual);
+      await (
+        await rows()
+      ).update({
+        model: "jwks",
+        where: [{ field: "id", value: current }],
+        update: { expiresAt: null },
+      });
+      expect(kidOf(await sign())).toBe(current);
+      expect((await auth.api.rotateKeys(gradual))[0].id).toBe(next.id);
+      later(11 * MINUTE);
+      expect(kidOf(await sign())).toBe(next.id);
+      later(17 * MINUTE);
+      expect(await published()).toEqual([next.id]);
+    });
+
+    it("publishes the old key for longer when the payload can set exp", async () => {
+      const { auth, sign, jwks, published, current } = await started({
+        definePayload: () => ({ exp: Math.floor(Date.now() / 1000) + 3600 }),
+      });
+      const [next] = await auth.api.rotateKeys(gradual);
+      later(10 * MINUTE);
+      const token = await sign();
+      expect(kidOf(token)).toBe(current);
+      later(59 * MINUTE);
+      await jwtVerify(token, createLocalJWKSet(await jwks()));
+      // 30 days, as Better Auth does
+      later(29 * 24 * 60 * MINUTE);
+      expect(await published()).toContain(current);
+      later(24 * 60 * MINUTE);
+      expect(await published()).toEqual([next.id]);
+    });
+
+    it("replaces a key that was going to expire, and one that has expired", async () => {
       const { auth, rows, sign, jwksRows, current } = await started();
       const expire = async (ms: number) =>
         (await rows()).update({
@@ -479,14 +659,14 @@ describe("concurrent creates", () => {
           update: { expiresAt: new Date(Date.now() + ms) },
         });
       await expire(MINUTE);
-      // Called again in time: a full rotation
+      // In time: a full rotation
       const [next] = await auth.api.rotateKeys(gradual);
       expect(next.id).not.toBe(current);
       later(10 * MINUTE);
       expect(kidOf(await sign())).toBe(current);
       await auth.api.rotateKeys();
 
-      // Not called again: the next request creates the key, only one
+      // Too late: the next request creates the key, only one
       const [last] = await jwksRows();
       await (
         await rows()
@@ -524,6 +704,25 @@ describe("concurrent creates", () => {
       const other = (await jwksRows()).filter((key) => key.alg === "EdDSA");
       expect(other).toHaveLength(1);
       expect(other[0]!.expiresAt ?? null).toBeNull();
+    });
+
+    // Without a key of its own algorithm, Better Auth's jwt plugin signs with
+    // the latest one, and can publish and accept its tokens for longer
+    it("keeps the old key for tokens the jwt plugin signed with it", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const { auth, signedIn } = setup({
+        withJwt: { jwt: { expirationTime: "10h" } },
+      });
+      const get = await signedIn();
+      const current = kidOf((await get("/convex/token")).token);
+      const { token } = await get("/token");
+      expect(kidOf(token)).toBe(current);
+      await auth.api.rotateKeys(gradual);
+      later(30 * MINUTE);
+      await auth.api.rotateKeys(gradual);
+      await jwtVerify(token, createLocalJWKSet(await get("/jwks")));
+      const convexKeys = (await get("/convex/jwks")).keys;
+      expect(convexKeys.map((key: any) => key.kid)).not.toContain(current);
     });
 
     it("works on a schema without jwks.customId", async () => {

@@ -309,18 +309,30 @@ key stored after it was read. The component does what Better Auth does for
 verification values (`createOrFindVerification`): it creates the row with a
 fixed id, and a request that finds the id taken reads the stored row.
 
+If you set Better Auth's `jwt` plugin to the algorithm Convex uses, both plugins
+share the keys, and that one can still store its own at the same time. With
+several keys, Convex JWTs are signed with the newest one that is at least 11
+minutes old, so that Convex has read it, or else with the oldest. A key that
+`rotationInterval` replaces expires at once in both plugins, so Convex can
+reject JWTs for up to 10 minutes. Keep the default algorithm of the `jwt` plugin
+to give each its own keys.
+
 For the same reason, after `rotateKeys()`, which deletes the old key, Convex can
 reject new JWTs for up to 10 minutes. `rotateKeys({ body: { gradual: true } })`
 avoids it with the fields Better Auth's `jwt` plugin rotates keys with: the old
 key gets an `expiresAt`, and stays published for a grace period after it. There
 are two differences:
 
-- Better Auth signs with the new key as soon as it's stored. Here the old key
-  signs until its `expiresAt`, 11 minutes later by default, so Convex has read
-  the new one by then.
+- Better Auth signs with the new key as soon as it's stored. Here the new key is
+  stored with the time it starts signing as its `createdAt`, 11 minutes later by
+  default, so Convex has read it by then. The old key signs until that time,
+  which is also its `expiresAt`. Storing the new key is a single write, so
+  overlapping rotations can't change the time, and a failed one changes nothing.
 - Better Auth publishes an expired key for 30 more days by default. Here it's
   published until the last JWTs signed with it have expired
-  (`jwt.expirationSeconds`), plus a minute for clock differences.
+  (`jwt.expirationSeconds`), plus a minute for clock differences. With a custom
+  `jwt.definePayload`, which can return its own `exp`, it's 30 days too (or
+  `jwt.expirationSeconds` plus a minute, if that's longer).
 
 A gradual rotation keeps the old key valid in the meantime, so don't use it for
 a leaked key. See

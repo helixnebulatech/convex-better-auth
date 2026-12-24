@@ -24,7 +24,10 @@ finds it taken signs with the stored key. The `kid` is still the row's own id,
 so it changes on rotation. Keeping 2048 bit keys was rejected, since the race
 also happens with them and they'd be weaker than Better Auth's. So was a new
 component function, which every Local Install would have to export. A Local
-Install schema without the field works as before, with a warning.
+Install schema without the field works as before, with a warning. Better Auth's
+`jwt` plugin doesn't use that id, so if it's set to the same algorithm it can
+still store another key: with several, the Convex JWT is signed with the newest
+one that is at least 11 minutes old, which Convex has read, or else the oldest.
 
 **Signing keys can be rotated without rejected requests.**
 `auth.api.rotateKeys()` deletes the old key and signs with the new one at once,
@@ -34,13 +37,20 @@ signs with the old one for 11 more minutes and then with the new one, and stops
 publishing the old one when its last JWTs have expired. `delaySeconds` changes
 the wait, for deployments with a longer cache. `rotateKeys()` without options
 works as before, and is still the one to use for a leaked key. The state is kept
-the way Better Auth's `jwt` plugin does it, in the old key's `expiresAt` plus a
-grace period, so there's no new schema field or scheduled job. Better Auth signs
-with the new key right away, which works for it because it reads the keys again
-to verify. Two alternatives were rejected: sending a shorter `Cache-Control`
-with the JWKS, which would override the cache time of the deployment, and always
-publishing a second key in advance, which every app would carry even if it never
-rotates. See
+in the fields Better Auth's `jwt` plugin uses, so there's no new schema field or
+scheduled job: the new key's `createdAt` is the time it starts signing, and the
+old key gets it as `expiresAt`, plus a grace period. Storing the new key is the
+only write that decides the switch, so overlapping rotations keep the first
+time, `rotateKeys()` in the middle of one doesn't bring it forward, and a failed
+one changes nothing. Setting the old key's `expiresAt` first was tried and
+rejected, as it takes two writes and an undo that can cross with another
+rotation. The grace period is the JWT lifetime plus a minute, or at least Better
+Auth's 30 days with a custom `jwt.definePayload`, since that can return its own
+`exp`. Better Auth signs with the new key right away, which works for it because
+it reads the keys again to verify. Two alternatives were rejected: sending a
+shorter `Cache-Control` with the JWKS, which would override the cache time of
+the deployment, and always publishing a second key in advance, which every app
+would carry even if it never rotates. See
 [Rotating the signing key](https://github.com/helixnebulatech/convex-better-auth/blob/main/docs/content/docs/api/convex-plugin.mdx#rotating-the-signing-key).
 
 **Unique violations are recognized by Better Auth.** Since 1.7.28, email and
@@ -79,8 +89,8 @@ algorithm is PS256. The `convex` plugin still counted every such key as the
 algorithm Convex uses. With EdDSA keys from before a switch to a `customJwt`
 RS256 provider (or the other way round), `getLatestJwks` could export an old key
 labelled with the wrong algorithm, and `rotateKeys` deleted keys that weren't
-Convex's. The plugin now uses the same rule; Better Auth doesn't export its
-`getKeyAlg`, so it's copied.
+Convex's. The plugin and the static JWKS in `getAuthConfigProvider` now use the
+same rule; Better Auth doesn't export its `getKeyAlg`, so it's copied.
 
 **Tested with Better Auth 1.7.26 to 1.7.31**, with the unit tests and the
 end-to-end tests on a local Convex backend. Nothing else needed a change:
@@ -98,6 +108,8 @@ end-to-end tests on a local Convex backend. Nothing else needed a change:
 - New RSA keys are 3072 bits (1.7.31), which Convex accepts for RS256.
 - The component schema generated with `auth@1.7.31` only adds `jwks.customId`.
 
-**Dependencies:** `convex-helpers` is now `^0.1.140`, `jose` `^6.3.1` and
-`type-fest` `^6.0.3`, which is only used inside the package, so the published
-types are the same. The peer ranges of `convex` and `react` don't change.
+**Dependencies:** `jose` is now `^6.3.1` and `type-fest` `^6.0.3`, which is only
+used inside the package, so the published types are the same. `convex-helpers`
+stays at `^0.1.135`: it's tested with 0.1.140, but from 0.1.137 it asks for
+Convex 1.49, and with the lower range apps on Convex 1.46 to 1.48 can install
+0.1.136. The peer ranges of `convex` and `react` don't change.

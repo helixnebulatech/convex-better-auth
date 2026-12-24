@@ -161,7 +161,8 @@ web origin.
   signed with the later keys.
 - `rotateKeys({ body: { gradual: true } })` publishes the next signing key and
   signs with it once Convex has read it, so no request is rejected. It uses
-  `expiresAt` and a grace period, as Better Auth's `jwt` plugin does.
+  `createdAt`, `expiresAt` and a grace period, as Better Auth's `jwt` plugin
+  does.
 - JWT keys saved before the `alg` column get their algorithm from the key, as in
   Better Auth's `jwt` plugin since 1.7.31.
 - Plugin endpoint keys are unique across Better Auth's official plugins, as

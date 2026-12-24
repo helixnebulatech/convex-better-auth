@@ -1,6 +1,7 @@
 import type { JwtOptions } from "better-auth/plugins/jwt";
 import type { AuthProvider } from "convex/server";
 import type { JSONWebKeySet } from "jose";
+import { getKeyAlg } from "./utils/key-alg.js";
 
 type JwksDoc = {
   id: string;
@@ -36,7 +37,7 @@ export const createPublicJwks = (jwks: JwksDoc[], options?: JwtOptions) => {
   return {
     keys: keys.map((keySet) => {
       return {
-        alg: keySet.alg ?? options?.jwks?.keyPairConfig?.alg ?? "EdDSA",
+        alg: getKeyAlg(keySet, keyPairConfig?.alg ?? "EdDSA"),
         crv: keySet.crv ?? defaultCrv,
         ...JSON.parse(keySet.publicKey),
         kid: keySet.id,
