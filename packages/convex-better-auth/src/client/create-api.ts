@@ -97,10 +97,11 @@ export const createApi = <Schema extends SchemaDefinition<any, any>>(
             );
           }
           // Like a primary key: the insert fails if the id is taken. This
-          // runs in the same mutation as the insert, so it's atomic.
+          // runs in the same mutation as the insert, so it's atomic. Better
+          // Auth's isUniqueViolation reads "unique constraint" in the message.
           if (await getDocById(ctx, schema, args.input.model, chosenId)) {
             throw new Error(
-              `A ${args.input.model} with id ${chosenId} already exists`
+              `Unique constraint failed: a ${args.input.model} with id ${chosenId} already exists`
             );
           }
           data[customIdField] = chosenId;

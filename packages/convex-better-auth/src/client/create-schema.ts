@@ -106,10 +106,11 @@ export const indexFields = {
 // Tables where Better Auth creates rows with an id it chooses (forceAllowId)
 // and relies on the primary key to reject a second row with the same id:
 // reserveVerificationValue (magic link, email OTP, SIWE) and the OAuth
-// provider's private_key_jwt replay check. Convex picks _id itself, so the
-// chosen id is stored in an indexed customId field and the adapter enforces
-// it like a primary key.
-export const customIdTables = ["verification", "oauthClientAssertion"];
+// provider's private_key_jwt replay check. The convex plugin does the same in
+// jwks, to create a single signing key. Convex picks _id itself, so the chosen
+// id is stored in an indexed customId field and the adapter enforces it like a
+// primary key.
+export const customIdTables = ["verification", "oauthClientAssertion", "jwks"];
 export const customIdField = "customId";
 
 // Return map of unique, sortable, indexed and reference fields

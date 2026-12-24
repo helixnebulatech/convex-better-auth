@@ -17,6 +17,7 @@ the latest Better Auth without waiting for upstream releases.
 | 0.13.9  | `>=1.7.16 <1.8.0` | 0.13.8 + fixes backported and audited from upstream `0.12.7` and `0.13.0`      |
 | 0.13.10 | `>=1.7.18 <1.8.0` | 0.13.9 + Better Auth 1.7.18, security notes on direct `auth.api` calls         |
 | 0.13.11 | `>=1.7.25 <1.8.0` | 0.13.10 + Better Auth 1.7.25, CORS keeps the headers Better Auth exposes       |
+| 0.13.12 | `>=1.7.31 <1.8.0` | 0.13.11 + Better Auth 1.7.31, one signing key, gradual key rotation            |
 
 ## Use it in an app
 
@@ -24,9 +25,9 @@ Install it under the upstream name with a package alias, so no imports change:
 
 ```sh
 # npm
-npm install @convex-dev/better-auth@npm:@helixnebulatech/convex-better-auth@^0.13.11 better-auth@~1.7.25
+npm install @convex-dev/better-auth@npm:@helixnebulatech/convex-better-auth@^0.13.12 better-auth@~1.7.31
 # pnpm
-pnpm add @convex-dev/better-auth@npm:@helixnebulatech/convex-better-auth@^0.13.11 better-auth@~1.7.25
+pnpm add @convex-dev/better-auth@npm:@helixnebulatech/convex-better-auth@^0.13.12 better-auth@~1.7.31
 ```
 
 Then follow the
@@ -118,6 +119,9 @@ web origin.
     `Access-Control-Expose-Headers` Better Auth set, as its plugins do, instead
     of replacing it, so cross-origin clients can read `WWW-Authenticate`,
     `set-auth-token`, `set-auth-jwt` and `set-ott`.
+  - The cross domain plugin hands out no one-time token when a
+    `verification.create.before` hook keeps it or its verifier binding from
+    being stored, as Better Auth's plugins do since 1.7.29.
   - Where the component behaves as Better Auth does on purpose (magic links
     aren't tied to a browser, adapter calls without a `where` clause), the
     [security notes](./docs/content/docs/security.mdx) document it. See
@@ -150,7 +154,17 @@ web origin.
   `private_key_jwt` replay check create rows with an id Better Auth picks and
   rely on the primary key to reject a duplicate. The `verification` and
   `oauthClientAssertion` tables keep that id in an indexed `customId` field, and
-  the component enforces it like a primary key.
+  the component enforces it like a primary key. The error says "unique
+  constraint", as does the one for unique fields, so Better Auth recognizes it.
+- Concurrent first requests create a single Convex signing key, with the same
+  `customId` in the `jwks` table. Convex caches the JWKS and rejected tokens
+  signed with the later keys.
+- `rotateKeys({ body: { gradual: true } })` publishes the next signing key and
+  signs with it once Convex has read it, so no request is rejected. It uses
+  `createdAt`, `expiresAt` and a grace period, as Better Auth's `jwt` plugin
+  does.
+- JWT keys saved before the `alg` column get their algorithm from the key, as in
+  Better Auth's `jwt` plugin since 1.7.31.
 - Plugin endpoint keys are unique across Better Auth's official plugins, as
   theirs are. Better Auth merges every plugin's endpoints by key, so a shared
   key silently replaced the other plugin's endpoint:

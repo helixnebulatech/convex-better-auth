@@ -21,17 +21,17 @@
     "ci:version": "changeset version && bun run --cwd packages/convex-better-auth sync-version && bun install"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "1.0.1",
-    "@changesets/cli": "3.0.3",
-    "@convex-dev/eslint-plugin": "5.0.1",
-    "@types/node": "26.6.6",
-    "oxfmt": "0.78.0",
-    "oxlint": "1.93.0",
-    "oxlint-tsgolint": "7.0.2007",
-    "typescript": "7.0.2",
-    "ultracite": "8.2.1"
+    "@changesets/changelog-github": "2.0.1",
+    "@changesets/cli": "3.2.0",
+    "@convex-dev/eslint-plugin": "6.0.1",
+    "@types/node": "26.6.12",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "typescript": "7.1.2",
+    "ultracite": "8.4.0"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "trustedDependencies": [
     "esbuild",
     "unrs-resolver"

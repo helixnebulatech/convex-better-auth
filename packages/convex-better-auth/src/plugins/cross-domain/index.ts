@@ -22,6 +22,15 @@ const ottVerifierIdentifier = (token: string) =>
   `cross-domain-ott-verifier:${token}`;
 
 type PendingOAuthStart = { url: string; errorCallbackURL?: string };
+
+// Better Auth's FAILED_TO_CREATE_VERIFICATION. createVerificationValue returns
+// null when a verification.create.before hook returns false, and since Better
+// Auth 1.7.29 its plugins (magic link, one-time token, email OTP, passkey)
+// stop instead of handing out what wasn't stored.
+const FAILED_TO_CREATE_VERIFICATION = {
+  code: "FAILED_TO_CREATE_VERIFICATION",
+  message: "Unable to create verification",
+};
 // Stored per OAuth flow when crossDomainClient starts it
 type OAuthVerifier = { hash: string; origin: string };
 
@@ -317,11 +326,19 @@ export const crossDomain = ({ siteUrl }: { siteUrl: string }) => {
               // Already validated against trustedOrigins by Better Auth
               errorCallbackURL: ctx.body?.errorCallbackURL,
             };
-            await ctx.context.internalAdapter.createVerificationValue({
-              identifier: oauthStartIdentifier(state),
-              value: JSON.stringify(pending),
-              expiresAt: new Date(Date.now() + 5 * 60 * 1000),
-            });
+            const stored =
+              await ctx.context.internalAdapter.createVerificationValue({
+                identifier: oauthStartIdentifier(state),
+                value: JSON.stringify(pending),
+                expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+              });
+            // Better Auth throws when it can't store the OAuth state
+            if (!stored) {
+              throw ctx.error(
+                "INTERNAL_SERVER_ERROR",
+                FAILED_TO_CREATE_VERIFICATION
+              );
+            }
           }),
         },
         {
@@ -424,19 +441,41 @@ export const crossDomain = ({ siteUrl }: { siteUrl: string }) => {
             const token = generateRandomString(32);
             const expiresAt = new Date(Date.now() + 3 * 60 * 1000);
             // The binding exists before the token and outlives its
-            // redemption, so the token is never redeemable without it
+            // redemption, so the token is never redeemable without it. If a
+            // verification.create.before hook keeps either from being
+            // stored, no token is handed out, as Better Auth's one-time-token
+            // plugin does in its after hook: the redirect stays as is.
             if (verifierHash) {
+              const binding =
+                await ctx.context.internalAdapter.createVerificationValue({
+                  value: verifierHash,
+                  identifier: ottVerifierIdentifier(token),
+                  expiresAt,
+                });
+              if (!binding) {
+                ctx.context.logger.error(
+                  "Not handing off the session: the one-time token's verifier binding wasn't stored"
+                );
+                return;
+              }
+            }
+            const stored =
               await ctx.context.internalAdapter.createVerificationValue({
-                value: verifierHash,
-                identifier: ottVerifierIdentifier(token),
+                value: session.session.token,
+                identifier: ottIdentifier(token),
                 expiresAt,
               });
+            if (!stored) {
+              if (verifierHash) {
+                await ctx.context.internalAdapter.deleteVerificationByIdentifier(
+                  ottVerifierIdentifier(token)
+                );
+              }
+              ctx.context.logger.error(
+                "Not handing off the session: the one-time token wasn't stored"
+              );
+              return;
             }
-            await ctx.context.internalAdapter.createVerificationValue({
-              value: session.session.token,
-              identifier: ottIdentifier(token),
-              expiresAt,
-            });
             url.searchParams.set("ott", token);
             throw ctx.redirect(url.toString());
           }),
@@ -478,21 +517,25 @@ export const crossDomain = ({ siteUrl }: { siteUrl: string }) => {
           // Only the app may start a flow, so a link or a form on another
           // site can't put someone else's state cookie in this browser.
           const origin = ctx.request?.headers.get("origin");
-          if (origin === "null") {
-            // Better Auth rejects a null Origin too. This is a top-level
-            // navigation, so redirect to the error callback URL like Better
-            // Auth does for OAuth errors, or to its error page.
-            ctx.context.logger.error(
-              `OAuth sign-in was started with \`Origin: null\`, which happens when the app sets a strict referrer policy such as no-referrer. Use a policy that sends the origin, such as strict-origin-when-cross-origin, or pass \`setReferrerPolicy: true\` to crossDomainClient.`
-            );
+          // This is a top-level navigation, so errors redirect to the error
+          // callback URL like Better Auth does for OAuth errors, or to its
+          // error page.
+          const errorRedirect = (error: string) => {
             const url = new URL(
               pending?.errorCallbackURL ??
                 ctx.context.options.onAPIError?.errorURL ??
                 `${ctx.context.baseURL}/error`,
               ctx.context.baseURL
             );
-            url.searchParams.set("error", "missing_or_null_origin");
-            throw ctx.redirect(url.toString());
+            url.searchParams.set("error", error);
+            return ctx.redirect(url.toString());
+          };
+          if (origin === "null") {
+            // Better Auth rejects a null Origin too
+            ctx.context.logger.error(
+              `OAuth sign-in was started with \`Origin: null\`, which happens when the app sets a strict referrer policy such as no-referrer. Use a policy that sends the origin, such as strict-origin-when-cross-origin, or pass \`setReferrerPolicy: true\` to crossDomainClient.`
+            );
+            throw errorRedirect("missing_or_null_origin");
           }
           // Like Better Auth's oauth-popup, any trusted origin may start a
           // flow, but only exact entries: a wildcard such as *.vercel.app
@@ -510,11 +553,20 @@ export const crossDomain = ({ siteUrl }: { siteUrl: string }) => {
             hash: await sha256(verifier),
             origin,
           };
-          await ctx.context.internalAdapter.createVerificationValue({
-            identifier: oauthVerifierIdentifier(state),
-            value: JSON.stringify(stored),
-            expiresAt: new Date(Date.now() + 10 * 60 * 1000),
-          });
+          const storedVerifier =
+            await ctx.context.internalAdapter.createVerificationValue({
+              identifier: oauthVerifierIdentifier(state),
+              value: JSON.stringify(stored),
+              expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+            });
+          // Without it the callback can't hand off the session. Better
+          // Auth's code for an OAuth state it couldn't store.
+          if (!storedVerifier) {
+            ctx.context.logger.error(
+              "OAuth sign-in wasn't started: the flow's verifier wasn't stored"
+            );
+            throw errorRedirect("state_generation_error");
+          }
           // Same cookie Better Auth sets when it generates the state
           const stateCookie = ctx.context.createAuthCookie("state", {
             maxAge: 300,

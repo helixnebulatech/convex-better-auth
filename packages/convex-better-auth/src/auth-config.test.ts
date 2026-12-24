@@ -22,4 +22,17 @@ describe("createPublicJwks", () => {
     ]);
     expect(keys.map((k) => k.kid)).toEqual(["no-expiry", "expired-in-grace"]);
   });
+
+  it("reads the algorithm of a key saved without alg from the key", () => {
+    const withoutAlg = (id: string, publicKey: object) => ({
+      ...key(id),
+      alg: undefined,
+      publicKey: JSON.stringify(publicKey),
+    });
+    const { keys } = createPublicJwks([
+      withoutAlg("rsa", { kty: "RSA", n: "n", e: "AQAB" }),
+      withoutAlg("ed25519", { kty: "OKP", crv: "Ed25519", x: "x" }),
+    ]);
+    expect(keys.map((k) => k.alg)).toEqual(["RS256", "EdDSA"]);
+  });
 });

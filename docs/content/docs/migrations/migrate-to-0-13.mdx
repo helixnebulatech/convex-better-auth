@@ -662,3 +662,114 @@ These Better Auth changes can affect Convex apps. Read the
 - **DPoP:** if you accept DPoP-bound tokens in your own HTTP actions, call
   `enforceDpopBinding` from `better-auth/oauth2` with a shared replay store
   (1.7.24).
+
+## Upgrading to 0.13.12
+
+0.13.12 needs Better Auth 1.7.31 or later. The component functions and the
+plugin options don't change. The schema gets one optional field with an index,
+`jwks.customId`, and `rotateKeys` can now rotate without rejected requests.
+
+Upgrade the component, Better Auth and every `@better-auth/*` package you use in
+one command:
+
+```npm
+npm install @convex-dev/better-auth@npm:@helixnebulatech/convex-better-auth@^0.13.12 better-auth@~1.7.31
+```
+
+With Local Install, regenerate the schema to add `jwks.customId`. Until you do,
+the component logs a warning when it creates a signing key and works as before.
+See [Regenerate schema](#regenerate-schema).
+
+To go back to 0.13.11 after 0.13.12 has created a signing key, first remove the
+`customId` field from the rows of the `jwks` table in the Convex dashboard. The
+earlier schema doesn't have it, so Convex refuses the deploy otherwise.
+
+### One signing key for concurrent first requests
+
+On a deployment without a signing key, concurrent first requests each created
+one. Convex caches the JWKS for up to 10 minutes, so if it read it before the
+last key was stored, it rejected every new JWT with `InvalidAuthHeader` until
+the cache expired. Better Auth 1.7.31 makes this more likely, as its 3072 bit
+RSA keys take longer to generate. Now the first key stored is the only one, and
+every request signs with it. If Better Auth's `jwt` plugin is set to the same
+algorithm it can still store another, which isn't signed with until Convex has
+read it. See [Tokens and revocation](/security#tokens-and-revocation).
+
+### Rotating the signing key without rejected requests
+
+`auth.api.rotateKeys({ body: { gradual: true } })` publishes the new key at once
+and signs with it 11 minutes later, when Convex has read it. `rotateKeys()`
+works as before: it deletes the old key at once, and Convex can reject new JWTs
+for up to 10 minutes. Keep it for a leaked key. If you don't rotate keys,
+nothing changes. See
+[Rotating the signing key](/api/convex-plugin#rotating-the-signing-key).
+
+### Unique constraint errors
+
+Errors for a taken id or unique field now start with
+`Unique constraint failed:`, for example
+`Unique constraint failed: user email already exists`. The rest of the text is
+the same, so only code that compares the whole message needs a change. Better
+Auth looks for "unique constraint" to recognize these errors, and without it:
+
+- Of two email or phone OTP requests for the same address at the same time, one
+  failed with a 500. Now both send the same valid code.
+- A device code that was already taken failed instead of being generated again.
+
+### Verification hooks and the cross domain plugin
+
+If a `databaseHooks.verification.create.before` hook returns `false`, the cross
+domain plugin now stops instead of handing out what wasn't stored, as Better
+Auth's own plugins do since 1.7.29:
+
+- After a sign-in, no one-time token is handed out when the token or, for OAuth,
+  its verifier binding isn't stored. The app is redirected to without `?ott=`.
+  Before, if only the binding was blocked, the token could be redeemed without
+  the verifier, by any browser.
+- `/sign-in/social` and `/link-social` fail with `FAILED_TO_CREATE_VERIFICATION`
+  when the pending OAuth start isn't stored, and `/cross-domain/oauth/start`
+  redirects with `error=state_generation_error` when the flow's verifier isn't
+  stored. Before, the flow failed later with `Invalid state` or finished without
+  a session.
+
+Apps without such a hook see no change. See
+[Cross domain sessions](/security#cross-domain-sessions).
+
+### JWT keys saved without an algorithm
+
+Keys in the `jwks` table saved before the `alg` column get their algorithm from
+the key, as in Better Auth's `jwt` plugin. Before, the component counted them as
+the algorithm Convex uses. This only matters if you switched between EdDSA and a
+`customJwt` RS256 provider and still have such keys: an old key of the other
+algorithm is no longer served to Convex, exported by `getLatestJwks` or deleted
+by `rotateKeys`. See [Tokens and revocation](/security#tokens-and-revocation).
+
+### Changes in Better Auth 1.7.26 to 1.7.31
+
+These Better Auth changes can affect Convex apps. Read the
+[Better Auth changelog](https://better-auth.com/changelog) for the full list.
+
+- **JWT keys:** new `RS256` and `PS256` keys are 3072 bits instead of 2048
+  (1.7.31). `getAuthConfigProvider()` uses RS256, so the next Convex key the
+  component creates is 3072 bits. Existing keys stay as they are, and there's no
+  need to replace them. If you want to, use a
+  [gradual rotation](/api/convex-plugin#rotating-the-signing-key), so that
+  Convex doesn't reject any request. Tokens without a pinned algorithm prefer a
+  key of `jwks.keyPairConfig.alg` (1.7.27); the Convex JWT is always pinned to
+  the algorithm Convex expects.
+- **Verification hooks:** `createVerificationValue` and
+  `updateVerificationByIdentifier` resolve to `null` when a hook blocks the
+  write. Check the result in your own plugins (1.7.29).
+- **User deletion and session revocation** report failure when the row survives,
+  such as when a hook vetoes the delete (1.7.28).
+- **Email and phone OTP:** a new code replaces the earlier one for the same
+  address, and concurrent requests send the same code (1.7.28).
+- **Anonymous sign-in** checks the request origin, so browser requests from
+  origins outside `trustedOrigins` get a 403 (1.7.27).
+- **OAuth provider:** `originBoundFields` now defaults to
+  `["post_logout_redirect_uris"]`; add `"client_uri"` to keep rejecting a
+  `client_uri` on another origin than the `client_id` (1.7.27). A custom JWT
+  plugin `adapter.getJwks` is called on every verification, so cache inside it
+  if reads are expensive (1.7.26).
+- **Compact cookie cache** is only read when its text is exactly what the server
+  signed (1.7.31). The cross domain plugin passes it through unchanged.

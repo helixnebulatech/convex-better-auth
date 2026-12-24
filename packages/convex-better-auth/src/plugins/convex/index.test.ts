@@ -451,6 +451,35 @@ describe("convex plugin with Better Auth's jwt plugin", () => {
     expect(latest[0].id).toBe(rotated[0].id);
     expect(latest[0].alg).toBe("RS256");
   });
+
+  it("reads the algorithm of keys saved without one from the key, like Better Auth", async () => {
+    const { auth, db } = build("jwt,convex");
+    const get = await signedIn(auth);
+    await get("/jwks");
+    await get("/convex/token");
+    type Row = { id: string; alg?: string; publicKey: string; createdAt: Date };
+    const rows = db.jwks as Row[];
+    const isRsa = (k: Row) => JSON.parse(k.publicKey).kty === "RSA";
+    const rsaRow = rows.find(isRsa)!;
+    const edRow = rows.find((k) => !isRsa(k))!;
+    // Saved before the alg column, and the jwt plugin's Ed25519 key is newer
+    for (const row of rows) {
+      delete row.alg;
+    }
+    edRow.createdAt = new Date(Date.now() + 60_000);
+    // The Ed25519 key isn't exported as the Convex key, the RSA key is
+    const latest = await auth.api.getLatestJwks();
+    expect(latest[0].id).toBe(rsaRow.id);
+    expect(latest[0].alg).toBe("RS256");
+    const served = await (await get("/convex/jwks")).json();
+    expect(served.keys.map((k: { kid: string }) => k.kid)).toEqual([rsaRow.id]);
+    // Rotation replaces the RSA key and keeps the Ed25519 one
+    const rotated = await auth.api.rotateKeys();
+    expect(rotated[0].id).not.toBe(rsaRow.id);
+    const ids = (db.jwks as Row[]).map((k) => k.id);
+    expect(ids).toContain(edRow.id);
+    expect(ids).not.toContain(rsaRow.id);
+  });
 });
 
 describe("convex plugin JWT cookie", () => {

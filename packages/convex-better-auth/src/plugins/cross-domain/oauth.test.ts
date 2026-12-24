@@ -26,6 +26,9 @@ const build = (
     trustedOrigins?: string[] | ((request?: Request) => Promise<string[]>);
     // Better Auth's one-time-token plugin, registered before or after
     oneTimeToken?: "before" | "after";
+    // A verification.create.before hook that keeps these rows from being
+    // stored, by identifier prefix
+    blockVerification?: (identifier: string) => boolean;
   } = {}
 ) => {
   const db: MemoryDB = { user: [], session: [], account: [], verification: [] };
@@ -36,6 +39,16 @@ const build = (
     database: memoryAdapter(db),
     trustedOrigins: opts.trustedOrigins ?? [SITE],
     logger: { disabled: true },
+    databaseHooks: opts.blockVerification
+      ? {
+          verification: {
+            create: {
+              before: async (data) =>
+                opts.blockVerification!(data.identifier) ? false : undefined,
+            },
+          },
+        }
+      : undefined,
     // Lets the link tests link an account with another email
     account: { accountLinking: { allowDifferentEmails: true } },
     plugins: [
@@ -428,6 +441,79 @@ const setupClient = (
   };
   return { client, submitted, document, completeFlow, items };
 };
+
+describe("cross domain when a hook keeps a verification from being stored", () => {
+  const blocked =
+    (...prefixes: string[]) =>
+    (identifier: string) =>
+      prefixes.some((prefix) => identifier.startsWith(prefix));
+  const ottRows = (db: MemoryDB) =>
+    db.verification.filter((v) => v.identifier.startsWith("cross-domain-ott"));
+
+  it("doesn't hand out an OAuth one-time token without its verifier binding", async () => {
+    // Before, the token was stored and redeemable without the verifier
+    const { auth, db } = build({
+      blockVerification: blocked("cross-domain-ott-verifier:"),
+    });
+    const res = await browserSignIn(auth, "codeA");
+    expect(res.status).toBe(302);
+    expect(new URL(res.headers.get("location")!).origin).toBe(SITE);
+    expect(ottOf(res)).toBeNull();
+    expect(ottRows(db)).toEqual([]);
+  });
+
+  it("doesn't hand out a one-time token that wasn't stored, like Better Auth's one-time-token plugin", async () => {
+    const { auth, db } = build({
+      blockVerification: blocked("cross-domain-ott:"),
+    });
+    const res = await browserSignIn(auth, "codeA");
+    expect(ottOf(res)).toBeNull();
+    // The binding stored before it is removed with it
+    expect(ottRows(db)).toEqual([]);
+
+    // Magic links have no binding
+    const magic = build({ blockVerification: blocked("cross-domain-ott:") });
+    await magic.auth.handler(
+      new Request(`${BASE}/sign-in/magic-link`, {
+        method: "POST",
+        headers: clientHeaders(),
+        body: JSON.stringify({ email: "m@example.com", callbackURL: SITE }),
+      })
+    );
+    const verify = await magic.auth.handler(new Request(magic.magicLinks[0]!));
+    expect(verify.status).toBe(302);
+    expect(ottOf(verify)).toBeNull();
+    expect(ottRows(magic.db)).toEqual([]);
+  });
+
+  it("fails the sign-in when the pending OAuth start isn't stored, as Better Auth does for its state", async () => {
+    const { auth } = build({
+      blockVerification: blocked("cross-domain-oauth:"),
+    });
+    const res = await auth.handler(
+      new Request(`${BASE}/sign-in/social`, {
+        method: "POST",
+        headers: clientHeaders(),
+        body: JSON.stringify({ provider: "mock", callbackURL: SITE }),
+      })
+    );
+    expect(res.status).toBe(500);
+    expect((await res.json()).code).toBe("FAILED_TO_CREATE_VERIFICATION");
+  });
+
+  it("doesn't start the flow when its verifier isn't stored", async () => {
+    const { auth } = build({
+      blockVerification: blocked("cross-domain-oauth-verifier:"),
+    });
+    const state = await signInSocial(auth, { errorCallbackURL: "/auth-error" });
+    const start = await startOAuth(auth, state);
+    expect(start.status).toBe(302);
+    expect(start.headers.get("location")).toBe(
+      `${SITE}/auth-error?error=state_generation_error`
+    );
+    expect(start.headers.getSetCookie()).toEqual([]);
+  });
+});
 
 describe("crossDomainClient OAuth", () => {
   afterEach(() => {
